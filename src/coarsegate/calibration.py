@@ -17,6 +17,13 @@ Two limits worth stating before anyone reads a number off these:
 * The f table is calibrated at five validation blocks and 300 sites. It is not a
   general power curve, and a design far from that one should re-run the
   simulation rather than read this table.
+* The f table is calibrated at a domain spanning FOUR coarse cells (100 km at
+  25 km). A five-geometry sweep shows the f-to-detection map is conditional on
+  that count: near f = 0.42, detection runs from 0.20 at four cells across to
+  0.75 at ten, and those intervals do not overlap. Absolute extent does not
+  matter, only the count does. Pass ``cells_across`` so the mismatch is
+  reported, and read ``calibration_table("geometry")`` when your design is far
+  from four.
 * Below f of about 0.4 the detection rate stops falling and drifts back up. Those
   are not detections in any useful sense, they are what a bootstrap does with two
   nearly identical predictor sets. This is why the floor is a floor rather than
@@ -35,6 +42,10 @@ import pandas as pd
 #: Below this fraction a null result carries no information about the hypothesis.
 INFORMATIVE_FLOOR = 0.4
 
+#: Domain-to-cell ratio the shipped f table was measured at. The f-to-detection
+#: map is conditional on this; see the third limit in the module docstring.
+CALIBRATED_CELLS_ACROSS = 4.0
+
 
 @dataclass(frozen=True)
 class Power:
@@ -47,11 +58,16 @@ class Power:
     informative: bool
     extrapolated: bool
     n_blocks: int
+    cells_across: float
     basis: str
 
     def __str__(self) -> str:
         head = (f"f = {self.f:.3f} -> detection rate {self.detection_rate:.2f} "
                 f"[{self.ci_low:.2f}, {self.ci_high:.2f}] at k = {self.n_blocks}")
+        if abs(self.cells_across - CALIBRATED_CELLS_ACROSS) > 1.5:
+            head += (f"\n  calibrated at {CALIBRATED_CELLS_ACROSS:g} cells across, "
+                     f"asked for {self.cells_across:g}: the rate is not "
+                     "transferable, see calibration_table('geometry').")
         if not self.informative:
             head += (f"\n  f is below the {INFORMATIVE_FLOOR:g} floor: a null here "
                      "says nothing about the hypothesis.")
@@ -71,14 +87,16 @@ def calibration_table(axis: str = "f") -> pd.DataFrame:
     is the block-count sweep at the two highest-f levels. Read them directly
     rather than trusting an interpolation when your design is unusual.
     """
-    names = {"f": "calibration_f.csv", "blocks": "calibration_blocks.csv"}
+    names = {"f": "calibration_f.csv", "blocks": "calibration_blocks.csv",
+             "geometry": "calibration_geometry.csv"}
     if axis not in names:
         raise ValueError(f"axis must be one of {sorted(names)}, got {axis!r}")
     with files("coarsegate.data").joinpath(names[axis]).open() as fh:
         return pd.read_csv(fh)
 
 
-def power_at(f: float, *, n_blocks: int = 5) -> Power:
+def power_at(f: float, *, n_blocks: int = 5,
+             cells_across: float = CALIBRATED_CELLS_ACROSS) -> Power:
     """Detection rate at a measured variance-removed fraction.
 
     Linear interpolation over the shipped sweep. ``n_blocks`` is carried into
@@ -102,6 +120,10 @@ def power_at(f: float, *, n_blocks: int = 5) -> Power:
     if n_blocks != 5:
         basis += (f"; requested k = {n_blocks}, which the f sweep does not "
                   "resolve (see calibration_table('blocks'))")
+    if abs(cells_across - CALIBRATED_CELLS_ACROSS) > 1.5:
+        basis += (f"; measured at {CALIBRATED_CELLS_ACROSS:g} cells across, "
+                  f"asked for {cells_across:g}, which the geometry sweep shows "
+                  "moves the rate materially")
     return Power(f=float(f), detection_rate=rate, ci_low=ci_lo, ci_high=ci_hi,
                  informative=f >= INFORMATIVE_FLOOR, extrapolated=extrapolated,
-                 n_blocks=n_blocks, basis=basis)
+                 n_blocks=n_blocks, cells_across=float(cells_across), basis=basis)

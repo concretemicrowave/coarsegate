@@ -18,7 +18,7 @@ from .calibration import INFORMATIVE_FLOOR, Power, calibration_table, power_at
 from .diagnostics import correlation_retained, variance_removed
 from .report import Precondition, precondition_report
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "INFORMATIVE_FLOOR", "Power", "Precondition", "calibration_table",
     "correlation_retained", "n_cells", "power_at", "precondition_report",
